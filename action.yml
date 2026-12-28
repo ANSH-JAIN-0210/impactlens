@@ -1,0 +1,32 @@
+name: ImpactLens
+description: Check two revisions with the trusted analyzer
+inputs:
+  base:
+    description: Base commit
+    required: true
+  head:
+    description: Target commit
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm install -g pnpm@11.25.0
+        pnpm install --frozen-lockfile --ignore-scripts
+        pnpm build
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+      run: |
+        [[ "$BASE" =~ ^[a-f0-9]{40}$ && "$HEAD" =~ ^[a-f0-9]{40}$ ]] || exit 2
+        args=(analyze --base "$BASE" --head "$HEAD" --fail-on confirmed --no-cache)
+        node "$GITHUB_ACTION_PATH/dist/cli.js" "${args[@]}" --format md >> "$GITHUB_STEP_SUMMARY" || true
+        node "$GITHUB_ACTION_PATH/dist/cli.js" "${args[@]}" --format json --out "$RUNNER_TEMP/impact.json"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: impact
+        path: ${{ runner.temp }}/impact.json

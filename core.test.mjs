@@ -1,0 +1,77 @@
+import { test, expect, beforeAll } from "vitest";
+import {
+  analyze,
+  findConsumers,
+  planChange,
+  getGraph,
+  config,
+} from "./dist/index.js";
+import { fixture } from "./demo.mjs";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { resolve } from "node:path";
+let f;
+beforeAll(() => {
+  f = fixture();
+}, 120000);
+test("two broken reads then zero", () => {
+  for (const head of ["breaking", "repair"]) {
+    const r = analyze({ root: f.root, base: "base", head });
+    expect(r.counts.confirmed).toBe(head === "breaking" ? 2 : 0);
+    expect(r.changes).toHaveLength(2);
+    if (head === "breaking")
+      expect(r.findings.map((x) => x.evidence.at(-1).span.line)).toEqual([
+        1, 2,
+      ]);
+  }
+}, 60000);
+test("missing history and invalid target", () => {
+  expect(() =>
+    analyze({ root: f.root, base: "missing", head: "HEAD" }),
+  ).toThrow();
+  expect(() => analyze({ root: f.root, base: "base" })).toThrow();
+  expect(config.safeParse({ foo: "bar" }).success).toBe(false);
+}, 30000);
+test("graph, consumers and plan", () => {
+  const o = { root: f.root, method: "GET", route: "/api/subscriptions/:id" };
+  expect(planChange({ ...o, remove: "plan" }).counts.confirmed).toBe(1);
+  expect(findConsumers({ ...o, field: "status" }).counts.confirmed).toBe(1);
+  expect(getGraph(o).graph.edges.length).toBeGreaterThan(3);
+}, 60000);
+test("stdio list, read, reject escape", async () => {
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("dist/cli.js"), "mcp"],
+      cwd: f.root,
+    }),
+  );
+  try {
+    expect((await client.listTools()).tools).toHaveLength(5);
+    for (const [args, error] of [
+      [{ base: "base", head: "breaking" }, false],
+      [{ root: "../", base: "base", head: "breaking" }, true],
+      [{}, true],
+    ]) {
+      const r = await client.callTool({
+        name: "analyze_change_impact",
+        arguments: args,
+      });
+      expect(!!r.isError).toBe(error);
+    }
+  } finally {
+    await client.close();
+  }
+}, 60000);
+test("unknown shape and removed endpoint", () => {
+  f.server("dynamic()");
+  expect(
+    analyze({ root: f.root, base: "base", workingTree: true }).counts.confirmed,
+  ).toBe(0);
+  f.write("api/main.ts", "");
+  expect(
+    analyze({ root: f.root, base: "repair", workingTree: true }).counts
+      .confirmed,
+  ).toBe(3);
+}, 60000);
