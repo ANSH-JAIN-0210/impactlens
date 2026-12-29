@@ -8,7 +8,7 @@ import {
 } from "@angular/compiler";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { resolve, posix, matchesGlob } from "node:path";
+import { resolve, posix, matchesGlob, isAbsolute } from "node:path";
 import { z } from "zod";
 import { cache, hash, envelope, read, safe, Invalid } from "./common.js";
 const rel = z
@@ -20,7 +20,19 @@ export const config = z
     schemaVersion: z.literal(1),
     server: z.strictObject({ root: rel }),
     clients: z
-      .array(z.strictObject({ id: z.string().regex(/^[\w-]+$/), root: rel }))
+      .array(
+        z.strictObject({
+          id: z
+            .string()
+            .regex(/^[\w-]+$/)
+            .refine((x) => x !== "server"),
+          root: rel,
+          revision: z
+            .string()
+            .regex(/^(?:[0-9a-f]{40}|working-tree)$/)
+            .optional(),
+        }),
+      )
       .min(1),
     baseUrls: z.record(z.string(), z.string()).default({}),
     ignore: z.array(z.string()).default([]),
@@ -29,15 +41,17 @@ export const config = z
   .refine(
     (x) =>
       new Set(x.clients.map((c) => c.id)).size === x.clients.length &&
-      new Set(
-        [x.server.root, ...x.clients.map((c) => c.root)].map((p) =>
-          posix.normalize(p),
+      new Set([
+        "local:" + posix.normalize(x.server.root),
+        ...x.clients.map(
+          (c) => (c.revision ? c.id : "local") + ":" + posix.normalize(c.root),
         ),
-      ).size ===
+      ]).size ===
         x.clients.length + 1,
   );
 export type Options = {
   root?: string;
+  consumerRoots?: Record<string, string>;
   base?: string;
   head?: string;
   workingTree?: boolean;
@@ -98,12 +112,13 @@ function parse(
   files: Record<string, string>,
   cfg: z.infer<typeof config>,
   serverOnly: boolean,
+  clientsOnly = false,
 ) {
   const diagnostics: string[] = [],
     routes: Route[] = [],
     reads: Consumer[] = [];
   for (const app of [
-    { id: "server", root: cfg.server.root },
+    ...(clientsOnly ? [] : [{ id: "server", root: cfg.server.root }]),
     ...(serverOnly ? [] : cfg.clients),
   ]) {
     const belongs = (p: string) =>
@@ -481,6 +496,7 @@ function snapshot(
   cfg: z.infer<typeof config>,
   serverOnly: boolean,
   enabled: boolean,
+  clientsOnly = false,
 ) {
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", root, ...args], {
@@ -545,9 +561,9 @@ function snapshot(
   const digest = hash(JSON.stringify(files));
   const facts = cache(
     "impactlens",
-    JSON.stringify([cfg, digest, serverOnly]),
+    JSON.stringify([cfg, digest, serverOnly, clientsOnly]),
     enabled,
-    () => parse(files, cfg, serverOnly),
+    () => parse(files, cfg, serverOnly, clientsOnly),
   );
   return { ...facts, revision, digest, excluded, skipped };
 }
@@ -565,11 +581,43 @@ function execute(o: Options, op: string) {
     cfg = config.parse(JSON.parse(read(safe(root, "impactlens.json"))));
   if (op === "analyze" && (!o.base || !!o.head === !!o.workingTree))
     throw new Invalid("Specify base and exactly one target");
-  const now = snapshot(root, o.head, cfg, false, o.cache !== false),
+  const external = cfg.clients.filter((c) => c.revision);
+  const roots = o.consumerRoots ?? {};
+  if (Object.keys(roots).some((id) => !external.some((c) => c.id === id)))
+    throw new Invalid("Unknown external consumer");
+  const local = { ...cfg, clients: cfg.clients.filter((c) => !c.revision) };
+  const now = snapshot(root, o.head, local, false, o.cache !== false),
     old =
       op === "analyze"
         ? snapshot(root, o.base, cfg, true, o.cache !== false)
         : now;
+  const clients = cfg.clients.map((c) => {
+    if (!c.revision)
+      return { ...c, revision: now.revision, digest: now.digest };
+    const dir = Object.hasOwn(roots, c.id) ? roots[c.id] : undefined;
+    if (!dir || !isAbsolute(dir))
+      throw new Invalid("Explicit absolute consumer root required for " + c.id);
+    const repo = safe(resolve(dir), ".");
+    if (
+      execFileSync("git", ["-C", repo, "rev-parse", "--show-prefix"], {
+        encoding: "utf8",
+      }).trim()
+    )
+      throw new Invalid("Expected Git repository root");
+    const facts = snapshot(
+      repo,
+      c.revision === "working-tree" ? undefined : c.revision,
+      { ...cfg, server: { root: "." }, clients: [c] },
+      false,
+      o.cache !== false,
+      true,
+    );
+    now.reads.push(...facts.reads);
+    now.diagnostics.push(...facts.diagnostics);
+    now.skipped.push(...facts.skipped);
+    now.excluded += facts.excluded;
+    return { ...c, revision: facts.revision, digest: facts.digest };
+  });
   const diagnostics = [
     ...new Set([
       ...old.diagnostics,
@@ -651,7 +699,11 @@ function execute(o: Options, op: string) {
           hop("field", f.span, old.revision),
           ...(current ? [hop("handler", current.span)] : []),
           ...c.steps.map((s, i) =>
-            hop(["http", "service", "property", "template"][i], s),
+            hop(
+              ["http", "service", "property", "template"][i],
+              s,
+              clients.find((x) => x.id === c.client)!.revision,
+            ),
           ),
         ];
         let prev = "";
@@ -724,6 +776,14 @@ function execute(o: Options, op: string) {
       }
     }
   }
+  findings.sort(
+    (a, b) =>
+      a.client.localeCompare(b.client) ||
+      a.route.localeCompare(b.route) ||
+      a.evidence.at(-1).span.file.localeCompare(b.evidence.at(-1).span.file) ||
+      a.evidence.at(-1).span.line - b.evidence.at(-1).span.line ||
+      a.evidence.at(-1).span.column - b.evidence.at(-1).span.column,
+  );
   if (op === "plan" && !changes.length)
     throw new Invalid("Unknown route or response field");
   if (!old.routes.length || (!now.routes.length && !now.reads.length))
@@ -734,7 +794,7 @@ function execute(o: Options, op: string) {
         base: old.revision,
         head: now.revision,
         digests: [old.digest, now.digest],
-        clients: cfg.clients.map((x) => ({ ...x, revision: now.revision })),
+        clients,
       },
       cfg,
       diagnostics,

@@ -32,6 +32,10 @@
           "root": {
             "type": "string",
             "minLength": 1
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^(?:[0-9a-f]{40}|working-tree)$"
           }
         },
         "required": [

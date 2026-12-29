@@ -84,3 +84,36 @@ test("conditional properties are risks and homogeneous arrays stay analyzable", 
     ["status", "optional_changed", "possible"],
   ]);
 }, 60000);
+import { execFileSync } from "node:child_process";
+test("external consumers use their own pinned revision", () => {
+  const other = fixture();
+  const revision = execFileSync(
+    "git",
+    ["-C", other.root, "rev-parse", "base"],
+    { encoding: "utf8" },
+  ).trim();
+  f.write(
+    "impactlens.json",
+    JSON.stringify({
+      schemaVersion: 1,
+      server: { root: "api" },
+      clients: [
+        { id: "remote", root: "portal", revision },
+        { id: "local", root: "portal" },
+      ],
+    }),
+  );
+  const options = { root: f.root, base: "base", head: "repair" };
+  expect(() => analyze(options)).toThrow("Explicit absolute");
+  const r = analyze({ ...options, consumerRoots: { remote: other.root } });
+  expect(r.counts.confirmed).toBe(2);
+  expect(
+    r.findings.every(
+      (x) => x.client === "remote" && x.evidence.at(-1).revision === revision,
+    ),
+  ).toBe(true);
+  expect(r.input.clients[0].revision).toBe(revision);
+  expect(() =>
+    analyze({ ...options, consumerRoots: { remote: "../bad" } }),
+  ).toThrow();
+}, 90000);

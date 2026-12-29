@@ -34,6 +34,8 @@ import { analyze } from '@ansh-jain/impactlens'
 console.log(analyze({base:'HEAD',workingTree:true}).findings)
 ```
 
+For a separate Angular repository, add a client entry such as `{"id":"ui","root":"src","revision":"<full 40-character commit SHA>"}`. Supply `--consumer-root ui=/absolute/path/to/repository` at launch or `consumerRoots: {ui: "/absolute/path/to/repository"}` in the SDK. A revision of `working-tree` explicitly selects local edits. The report records the external digest and revision. The configuration cannot grant filesystem access by itself.
+
 For MCP launch from the configured repository with `{"mcpServers":{"impactlens":{"command":"impactlens","args":["mcp"]}}}`. Only read-only calls are exposed. For CI see [the composite action](action.yml). Use a trusted pinned revision and read-only checkout with full history. Never build the analyzer from the scanned change.
 
 ## Operation and privacy
