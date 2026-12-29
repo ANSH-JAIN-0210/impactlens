@@ -1,7 +1,11 @@
 import ts from "typescript";
+import { findingSchema, type Finding } from "./report.js";
+export { findingSchema, reportSchema, type Finding } from "./report.js";
+import { trace, follow } from "./rxjs.js";
 import {
   parseTemplate,
   PropertyRead,
+  BindingPipe,
   SafePropertyRead,
   AST,
   RecursiveAstVisitor,
@@ -83,6 +87,8 @@ type Flow = {
   url: string;
   name: string;
   projection: string;
+  target?: string;
+  operators?: Span[];
   service?: string;
   ambiguous?: boolean;
   steps: Span[];
@@ -143,12 +149,13 @@ function parse(
     const defs = new Map<string, ts.Node>(),
       aliases = new Map<string, string>(),
       mount = new Map<string, string>(),
-      flows: Flow[] = [],
       templates = new Map<
         string,
         { file: string; text: string; offset: number }
       >();
     const calls: ts.CallExpression[] = [];
+    const httpCalls = new Map<ts.CallExpression, Flow>();
+    const methods = new Set<ts.MethodDeclaration>();
     const imports = new Map<string, string>();
     const receivers = new Map<string, string>();
     const httpTypes = new Set(["HttpClient"]);
@@ -396,24 +403,69 @@ function parse(
         let fn: ts.Node = c;
         while (fn.parent && !ts.isMethodDeclaration(fn)) fn = fn.parent;
         if (!ts.isMethodDeclaration(fn)) continue;
-        const pipe = fn.getText().includes(".pipe("),
-          proj = fn.getText().match(/map\(\s*(\w+)\s*=>\s*\1\.([\w.]+)\s*\)/);
-        if (pipe && !proj) {
-          diagnostics.push("Unsupported pipeline " + fn.name.getText());
-          continue;
-        }
-        flows.push({
+        methods.add(fn);
+        httpCalls.set(c, {
           method,
           url: url(c.arguments[0]).split("?")[0],
           name: fn.name.getText(),
           service: ts.isClassDeclaration(fn.parent)
             ? fn.parent.name?.text
             : undefined,
-          projection: proj ? proj[2] + "." : "",
+          projection: "",
           steps: [at(c), at(fn.name)],
         });
       }
     }
+    type Stream = Omit<Flow, "operators"> & { operators?: ts.Node[] };
+    const streams: Stream[] = [];
+    const issue = (node: ts.Node) => (message: string) =>
+      diagnostics.push(message + " at " + at(node).file + ":" + at(node).line);
+    const direct = (call: ts.CallExpression): Stream[] => {
+      const flow = httpCalls.get(call);
+      return flow ? [{ ...flow, operators: [] }] : [];
+    };
+    for (const method of methods) {
+      if (!method.body) continue;
+      const returns: ts.Expression[] = [];
+      function scanReturn(n: ts.Node) {
+        if (ts.isReturnStatement(n) && n.expression) returns.push(n.expression);
+        else if (!ts.isFunctionLike(n)) ts.forEachChild(n, scanReturn);
+      }
+      scanReturn(method.body);
+      for (const expression of returns) {
+        const source = deref(expression);
+        if (!ts.isExpression(source)) continue;
+        const result = trace(source, direct, aliases, issue(expression));
+        if (!result.length) issue(expression)("Unresolved HTTP return");
+        streams.push(
+          ...result.map((f) => ({ ...f, ambiguous: returns.length > 1 })),
+        );
+      }
+    }
+    const serviceCall = (call: ts.CallExpression): Stream[] => {
+      const expr = call.expression;
+      if (!ts.isPropertyAccessExpression(expr)) return [];
+      const receiver = expr.expression.getText().split(".").at(-1);
+      const type = receivers.get(
+        call.getSourceFile().fileName + "#" + receiver,
+      );
+      const candidates = streams.filter(
+        (f) =>
+          f.name === expr.name.text &&
+          (!type || !f.service || type === f.service),
+      );
+      return candidates.map((f) => ({
+        ...f,
+        ambiguous:
+          f.ambiguous ||
+          candidates.some(
+            (x) =>
+              x.method !== f.method ||
+              x.url !== f.url ||
+              (x.projection !== f.projection && x.target === f.target),
+          ),
+      }));
+    };
     for (const s of sources) {
       const template = templates.get(s.fileName);
       if (!template) continue;
@@ -430,62 +482,68 @@ function parse(
           { ...flow, steps: [...flow.steps, at(n)] },
         ]);
       }
+      const resolveStream = (expr: ts.Expression) => {
+        const source = deref(expr);
+        if (!ts.isExpression(source)) return [];
+        return trace(source, serviceCall, aliases, issue(expr)).map((f) => ({
+          ...f,
+          operators: f.operators?.map(at),
+        }));
+      };
       walk(s, (n) => {
-        for (const f of flows) {
-          const expression = ts.isCallExpression(n)
-            ? n.expression.getText()
-            : ts.isPropertyDeclaration(n)
-              ? n.initializer?.getText()
-              : ts.isBinaryExpression(n)
-                ? n.right.getText()
-                : undefined;
-          const receiver = expression
-            ?.split("." + f.name + "(")[0]
-            .split(".")
-            .at(-1);
-          const type = receivers.get(s.fileName + "#" + receiver);
-          if (type && f.service && type !== f.service) continue;
-          const ambiguous = flows.some(
-            (x) =>
-              x.name === f.name &&
-              (!type || x.service === type) &&
-              (x.url !== f.url ||
-                x.method !== f.method ||
-                x.projection !== f.projection),
-          );
-          if (
-            ts.isCallExpression(n) &&
-            n.expression.getText().endsWith(".subscribe") &&
-            n.expression.getText().includes("." + f.name + "(")
-          ) {
-            const cb = n.arguments[0];
-            if (!cb || !(ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)))
-              continue;
-            walk(cb, (x) => {
+        if (ts.isPropertyDeclaration(n) && n.initializer) {
+          for (const f of resolveStream(n.initializer))
+            bind(n.name.getText(), f, n.name);
+        } else if (
+          ts.isBinaryExpression(n) &&
+          n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          n.left.getText().startsWith("this.")
+        ) {
+          for (const f of resolveStream(n.right))
+            bind(n.left.getText().slice(5), f, n.left);
+        } else if (
+          ts.isCallExpression(n) &&
+          ts.isPropertyAccessExpression(n.expression) &&
+          n.expression.name.text === "subscribe"
+        ) {
+          const cb = n.arguments[0];
+          if (!cb || !(ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)))
+            return;
+          const input = resolveStream(n.expression.expression);
+          const param = cb.parameters[0]?.name;
+          if (!param) return;
+          const names = new Map<string, string>();
+          if (ts.isIdentifier(param)) names.set(param.text, "");
+          else if (ts.isObjectBindingPattern(param))
+            for (const p of param.elements)
               if (
-                ts.isBinaryExpression(x) &&
-                x.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-                x.left.getText().startsWith("this.") &&
-                x.right.getText() === cb.parameters[0]?.name.getText()
+                ts.isIdentifier(p.name) &&
+                !p.initializer &&
+                !p.dotDotDotToken
               )
-                bind(x.left.getText().slice(5), { ...f, ambiguous }, x.left);
-            });
-          }
-          if (
-            ts.isPropertyDeclaration(n) &&
-            n.initializer?.getText().includes("." + f.name + "(")
-          )
-            bind(n.name.getText(), { ...f, ambiguous }, n.name);
-          if (
-            ts.isBinaryExpression(n) &&
-            n.right.getText().includes("." + f.name + "(") &&
-            !n.right.getText().includes("subscribe")
-          )
-            bind(
-              n.left.getText().replace(/^this\./, ""),
-              { ...f, ambiguous },
-              n.left,
-            );
+                names.set(
+                  p.name.text,
+                  (p.propertyName ?? p.name).getText() + ".",
+                );
+          walk(cb.body, (x) => {
+            if (
+              !ts.isBinaryExpression(x) ||
+              x.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+              !x.left.getText().startsWith("this.")
+            )
+              return;
+            const [name, ...rest] = x.right
+              .getText()
+              .replaceAll("?.", ".")
+              .split(".");
+            if (!names.has(name)) return;
+            const path =
+              names.get(name)! + rest.map((key) => key + ".").join("");
+            for (const f of input) {
+              const next = follow(f, path);
+              if (next) bind(x.left.getText().slice(5), next, x.left);
+            }
+          });
         }
       });
       for (const m of text.matchAll(
@@ -494,11 +552,9 @@ function parse(
         const [key, ...tail] = (m[1] ?? m[4]).split(".");
         bindings.set(
           m[2] ?? m[3],
-          (bindings.get(key) ?? []).map((f) => ({
-            ...f,
-            projection:
-              f.projection + (tail.length ? tail.join(".") + "." : ""),
-          })),
+          (bindings.get(key) ?? []).flatMap(
+            (f) => follow(f, tail.length ? tail.join(".") + "." : "") ?? [],
+          ),
         );
       }
       class Visitor extends RecursiveAstVisitor {
@@ -512,12 +568,15 @@ function parse(
             .replace(/\[\d+\]/g, "")
             .replace(/^this\./, "")
             .split(".");
-          if (!tail.length) return;
-          for (const f of bindings.get(key) ?? [])
+          if (!tail.length && /^\s*\|\s*async/.test(text.slice(b, b + 24)))
+            return;
+          for (const f of bindings.get(key) ?? []) {
+            const selected = follow(f, tail.length ? tail.join(".") + "." : "");
+            if (!selected || selected.target || !selected.projection) continue;
             reads.push({
               ...f,
               client: app.id,
-              path: f.projection + tail.join("."),
+              path: selected.projection.slice(0, -1),
               steps: [
                 ...f.steps,
                 span(
@@ -529,6 +588,35 @@ function parse(
                 ),
               ],
             });
+          }
+        }
+        override visitPipe(n: BindingPipe, c: any) {
+          if (
+            n.name === "async" &&
+            n.exp instanceof PropertyRead &&
+            !/^\s*;?\s*as\s+/.test(text.slice(n.sourceSpan.end))
+          ) {
+            const key = n.exp.name;
+            for (const f of bindings.get(key) ?? []) {
+              if (f.target || !f.projection) continue;
+              reads.push({
+                ...f,
+                client: app.id,
+                path: f.projection.slice(0, -1),
+                steps: [
+                  ...f.steps,
+                  span(
+                    app.id,
+                    file,
+                    files[file],
+                    offset + n.exp.nameSpan.start,
+                    offset + n.exp.nameSpan.end,
+                  ),
+                ],
+              });
+            }
+          }
+          return super.visitPipe(n, c);
         }
         override visitPropertyRead(n: PropertyRead, c: any) {
           this.record(n);
@@ -707,7 +795,7 @@ function execute(o: Options, op: string) {
       field: string;
       kind: string;
     }[] = [],
-    findings: any[] = [],
+    findings: Finding[] = [],
     nodes = new Map<string, Hop>(),
     edges = new Map<string, { from: string; to: string; type: string }>();
   const hop = (role: string, span: Span, revision = now.revision) => ({
@@ -778,6 +866,13 @@ function execute(o: Options, op: string) {
             ),
           ),
         ];
+        evidence.splice(
+          4 + (current ? 1 : 0),
+          0,
+          ...(c.operators ?? []).map((s) =>
+            hop("rxjs", s, clients.find((x) => x.id === c.client)!.revision),
+          ),
+        );
         let prev = "";
         for (const h of evidence) {
           const id = hash(
@@ -815,36 +910,38 @@ function execute(o: Options, op: string) {
               .split(/(?=[A-Z])/)
               .filter((t) => x.path.toLowerCase().includes(t.toLowerCase())),
           }));
-        findings.push({
-          id,
-          method,
-          route,
-          field,
-          client: c.client,
-          kind,
-          confidence,
-          evidence,
-          alternatives: 0,
-          reason: ambiguous
-            ? "Multiple paths"
-            : confidence === "unknown"
-              ? "Incomplete contract"
-              : "Static property read",
-          replacements,
-          suggestedTests:
-            confidence === "confirmed"
-              ? [
-                  "Render " +
-                    c.client +
-                    " with the current " +
-                    method +
-                    " " +
-                    route +
-                    " response and assert " +
-                    field,
-                ]
-              : [],
-        });
+        findings.push(
+          findingSchema.parse({
+            id,
+            method,
+            route,
+            field,
+            client: c.client,
+            kind,
+            confidence,
+            evidence,
+            alternatives: 0,
+            reason: ambiguous
+              ? "Multiple paths"
+              : confidence === "unknown"
+                ? "Incomplete contract"
+                : "Static property read",
+            replacements,
+            suggestedTests:
+              confidence === "confirmed"
+                ? [
+                    "Render " +
+                      c.client +
+                      " with the current " +
+                      method +
+                      " " +
+                      route +
+                      " response and assert " +
+                      field,
+                  ]
+                : [],
+          }),
+        );
       }
     }
   }
@@ -852,9 +949,11 @@ function execute(o: Options, op: string) {
     (a, b) =>
       a.client.localeCompare(b.client) ||
       a.route.localeCompare(b.route) ||
-      a.evidence.at(-1).span.file.localeCompare(b.evidence.at(-1).span.file) ||
-      a.evidence.at(-1).span.line - b.evidence.at(-1).span.line ||
-      a.evidence.at(-1).span.column - b.evidence.at(-1).span.column,
+      a.evidence
+        .at(-1)!
+        .span.file.localeCompare(b.evidence.at(-1)!.span.file) ||
+      a.evidence.at(-1)!.span.line - b.evidence.at(-1)!.span.line ||
+      a.evidence.at(-1)!.span.column - b.evidence.at(-1)!.span.column,
   );
   if (op === "plan" && !changes.length)
     throw new Invalid("Unknown route or response field");

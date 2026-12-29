@@ -38,6 +38,20 @@ For a separate Angular repository, add a client entry such as `{"id":"ui","root"
 
 For MCP launch from the configured repository with `{"mcpServers":{"impactlens":{"command":"impactlens","args":["mcp"]}}}`. Only read-only calls are exposed. For CI see [the composite action](action.yml). Use a trusted pinned revision and read-only checkout with full history. Never build the analyzer from the scanned change.
 
+## RxJS
+
+ImpactLens follows chained service and component projections through `map`, `pluck`, `filter`, `shareReplay` and other value-preserving operators. It can follow direct inner streams in `switchMap`, `concatMap`, `mergeMap` and `exhaustMap`. Named joins and tuple destructuring preserve each source separately. An unlabeled merge receives possible confidence. Unsupported transforms such as `scan` and computed helper calls produce diagnostics.
+
+```ts
+vm$ = this.service.getOne().pipe(
+  map(response => response.data),
+  map(({user}) => ({account: user})),
+  shareReplay(1)
+)
+```
+
+In `@if (vm$ | async; as vm) { {{vm.account.name}} }`, the trace points to `data.user.name` and includes each operator's source range. See the [report schema](schemas/reportSchema.json) and [RxJS tests](rxjs.test.mjs).
+
 ## Operation and privacy
 
 Use `--format text|json|md|html` and a new path for `--out`. Exit 0 completes, 1 trips a gate, 2 flags invalid input and 3 indicates an operational failure or incomplete run. Inspect diagnostics before relying on a clean result. Output may contain source metadata. Keep reports private by default.
