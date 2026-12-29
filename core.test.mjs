@@ -155,3 +155,24 @@ class Catalog {constructor(private http:Client){} getOne(id:string){return this.
   expect(uncertain.findings[0].confidence).toBe("possible");
 }, 90000);
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { cache } from "./dist/common.js";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+test("a locked cache cannot stop analysis", () => {
+  const name = "impactlens-test-" + randomUUID();
+  const dir = join(homedir(), ".cache", name);
+  cache(name, "one", true, () => 1);
+  const db = new DatabaseSync(join(dir, "v1.db"));
+  try {
+    db.exec("BEGIN EXCLUSIVE");
+    let calls = 0;
+    expect(cache(name, "two", true, () => ++calls)).toBe(1);
+    expect(calls).toBe(1);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 15000);

@@ -2,7 +2,7 @@
 
 Local Windows verification with Node 24 and pnpm 11.25.0. `pnpm test` and `pnpm test:pack` exited 0. CI is tracked under Actions. No registry release.
 
-Seventeen tests cover snapshots, planning, graph, consumer search, MCP and incomplete shapes. `pnpm benchmark` exited 0 after correcting nested read duplication and invalidating the parser cache. 15/15 confirmed matches, 15/15 expected positives, 6 unsupported cases with no confirmed positives. Three synthetic codebases share a subscription pattern. No broader accuracy claim.
+Eighteen tests cover snapshots, planning, graph, consumer search, MCP and incomplete shapes. `pnpm benchmark` exited 0 after correcting nested read duplication and invalidating the parser cache. 15/15 confirmed matches, 15/15 expected positives, 6 unsupported cases with no confirmed positives. Three synthetic codebases share a subscription pattern. No broader accuracy claim.
 
 Analysis is static and bounded. Dynamic dispatch, arbitrary RxJS callbacks, multiple competing definitions, complex optionality inference and transformed URLs need manual review. Matching uses syntax, declared receiver types and naming conventions, not full project type resolution. Treat unrecognized patterns as gaps. Files over 1 MiB are skipped. No repository code should be run.
 
@@ -17,6 +17,8 @@ External clients now use explicit, separately pinned snapshots. The integration 
 The parser now follows direct projections and renamed fields through multiple operators, nested streams, named joins, tuple destructuring and template aliases. It records operator spans and stops unsupported paths with diagnostics. Unlabeled merges remain possible. Custom operators, computed callbacks and arbitrary side effects remain outside this static analysis.
 
 `pnpm test` passed 17 tests including nine RxJS and report checks. The 30-case benchmark matched all 15 expected terminal locations with no false positives. The schema generator emits config, report and finding schemas. Regenerate them using `pnpm build` followed by `node schemas.mjs`.
+
+A Windows CI run exposed contention between parallel test files. The cache now waits up to two seconds and bypasses a busy database for scans. A regression test holds an exclusive lock while the analyzer computes an uncached result. Cache clearing still reports errors.
 
 ## Release and rollback
 
