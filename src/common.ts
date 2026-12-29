@@ -66,7 +66,7 @@ export function cache<T>(
       db.exec("DELETE FROM results; VACUUM");
       return calc();
     }
-    const k = hash("0.1.0-parser6-lexical" + key),
+    const k = hash("0.1.0-parser8-lexical" + key),
       row = db.prepare("SELECT v FROM results WHERE k=?").get(k);
     if (row)
       try {

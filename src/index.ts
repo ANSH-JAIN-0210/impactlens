@@ -83,6 +83,8 @@ type Flow = {
   url: string;
   name: string;
   projection: string;
+  service?: string;
+  ambiguous?: boolean;
   steps: Span[];
 };
 type Consumer = Flow & { client: string; path: string };
@@ -147,16 +149,65 @@ function parse(
         { file: string; text: string; offset: number }
       >();
     const calls: ts.CallExpression[] = [];
+    const imports = new Map<string, string>();
+    const receivers = new Map<string, string>();
+    const httpTypes = new Set(["HttpClient"]);
+    const handlers = new Map<string, ts.Node>();
+    const ambiguousHandlers = new Set<string>();
     for (const s of sources) {
       if ((s as any).parseDiagnostics.length)
         diagnostics.push("Syntax error " + s.fileName);
       walk(s, (n) => {
-        if (ts.isImportSpecifier(n))
-          aliases.set(n.name.text, n.propertyName?.text ?? n.name.text);
+        if (ts.isImportSpecifier(n)) {
+          const name = n.propertyName?.text ?? n.name.text;
+          aliases.set(n.name.text, name);
+          const statement = n.parent.parent.parent;
+          if (
+            ts.isImportDeclaration(statement) &&
+            ts.isStringLiteral(statement.moduleSpecifier)
+          ) {
+            const source = statement.moduleSpecifier.text;
+            if (source === "@angular/common/http" && name === "HttpClient")
+              httpTypes.add(n.name.text);
+            if (source.startsWith("."))
+              imports.set(
+                s.fileName + "#" + n.name.text,
+                posix
+                  .normalize(posix.join(posix.dirname(s.fileName), source))
+                  .replace(/\.[cm]?[jt]s$/, "") +
+                  "#" +
+                  name,
+              );
+          }
+        }
+        if (
+          (ts.isParameter(n) || ts.isPropertyDeclaration(n)) &&
+          n.type &&
+          ts.isTypeReferenceNode(n.type)
+        ) {
+          const type = n.type.typeName.getText();
+          receivers.set(
+            s.fileName + "#" + n.name.getText(),
+            aliases.get(type) ?? type,
+          );
+        }
         if (ts.isVariableDeclaration(n) && n.initializer)
           defs.set(s.fileName + "#" + n.name.getText(), n.initializer);
-        if (ts.isFunctionDeclaration(n) && n.name)
-          defs.set("#" + n.name.text, n);
+        if (ts.isFunctionDeclaration(n) && n.name) {
+          const name = n.name.text;
+          if (defs.has("#" + name)) ambiguousHandlers.add(name);
+          defs.set("#" + name, n);
+          handlers.set(s.fileName.replace(/\.[cm]?[jt]s$/, "") + "#" + name, n);
+        }
+        if (
+          ts.isVariableDeclaration(n) &&
+          n.initializer &&
+          ts.isIdentifier(n.name)
+        )
+          handlers.set(
+            s.fileName.replace(/\.[cm]?[jt]s$/, "") + "#" + n.name.text,
+            n.initializer,
+          );
         if (ts.isCallExpression(n)) {
           calls.push(n);
           if (
@@ -191,10 +242,11 @@ function parse(
     }
     function deref(n: ts.Node) {
       if (!ts.isIdentifier(n)) return n;
+      const key = n.getSourceFile().fileName + "#" + n.text;
+      if (imports.has(key)) return handlers.get(imports.get(key)!) ?? n;
+      if (ambiguousHandlers.has(n.text)) return n;
       return (
-        defs.get(n.getSourceFile().fileName + "#" + n.text) ??
-        defs.get("#" + (aliases.get(n.text) ?? n.text)) ??
-        n
+        defs.get(key) ?? defs.get("#" + (aliases.get(n.text) ?? n.text)) ?? n
       );
     }
     function url(n: ts.Expression): string {
@@ -337,14 +389,9 @@ function parse(
         if (r.unknown)
           diagnostics.push("Unresolved shape " + method + " " + route);
       } else {
-        if (
-          !/http(client)?$/i.test(e.expression.getText()) &&
-          !c
-            .getSourceFile()
-            .text.includes(
-              e.expression.getText().split(".").at(-1)! + ": HttpClient",
-            )
-        )
+        const receiver = e.expression.getText().split(".").at(-1)!;
+        const type = receivers.get(c.getSourceFile().fileName + "#" + receiver);
+        if (type ? !httpTypes.has(type) : !/^http(client)?$/i.test(receiver))
           continue;
         let fn: ts.Node = c;
         while (fn.parent && !ts.isMethodDeclaration(fn)) fn = fn.parent;
@@ -359,6 +406,9 @@ function parse(
           method,
           url: url(c.arguments[0]).split("?")[0],
           name: fn.name.getText(),
+          service: ts.isClassDeclaration(fn.parent)
+            ? fn.parent.name?.text
+            : undefined,
           projection: proj ? proj[2] + "." : "",
           steps: [at(c), at(fn.name)],
         });
@@ -382,6 +432,27 @@ function parse(
       }
       walk(s, (n) => {
         for (const f of flows) {
+          const expression = ts.isCallExpression(n)
+            ? n.expression.getText()
+            : ts.isPropertyDeclaration(n)
+              ? n.initializer?.getText()
+              : ts.isBinaryExpression(n)
+                ? n.right.getText()
+                : undefined;
+          const receiver = expression
+            ?.split("." + f.name + "(")[0]
+            .split(".")
+            .at(-1);
+          const type = receivers.get(s.fileName + "#" + receiver);
+          if (type && f.service && type !== f.service) continue;
+          const ambiguous = flows.some(
+            (x) =>
+              x.name === f.name &&
+              (!type || x.service === type) &&
+              (x.url !== f.url ||
+                x.method !== f.method ||
+                x.projection !== f.projection),
+          );
           if (
             ts.isCallExpression(n) &&
             n.expression.getText().endsWith(".subscribe") &&
@@ -397,20 +468,24 @@ function parse(
                 x.left.getText().startsWith("this.") &&
                 x.right.getText() === cb.parameters[0]?.name.getText()
               )
-                bind(x.left.getText().slice(5), f, x.left);
+                bind(x.left.getText().slice(5), { ...f, ambiguous }, x.left);
             });
           }
           if (
             ts.isPropertyDeclaration(n) &&
             n.initializer?.getText().includes("." + f.name + "(")
           )
-            bind(n.name.getText(), f, n.name);
+            bind(n.name.getText(), { ...f, ambiguous }, n.name);
           if (
             ts.isBinaryExpression(n) &&
             n.right.getText().includes("." + f.name + "(") &&
             !n.right.getText().includes("subscribe")
           )
-            bind(n.left.getText().replace(/^this\./, ""), f, n.left);
+            bind(
+              n.left.getText().replace(/^this\./, ""),
+              { ...f, ambiguous },
+              n.left,
+            );
         }
       });
       for (const m of text.matchAll(
@@ -680,10 +755,7 @@ function execute(o: Options, op: string) {
         const ambiguous =
           (exact.length || candidates.length) > 1 ||
           same.length > 1 ||
-          now.reads.some(
-            (x) =>
-              x.name === c.name && x.client === c.client && x.url !== c.url,
-          );
+          c.ambiguous;
         const confidence =
           r.unknown ||
           kind === "unknown" ||

@@ -117,3 +117,41 @@ test("external consumers use their own pinned revision", () => {
     analyze({ ...options, consumerRoots: { remote: "../bad" } }),
   ).toThrow();
 }, 90000);
+test("typed service receiver disambiguates identical method names and imported server aliases", () => {
+  const project = fixture();
+  project.write(
+    "api/handler.ts",
+    "export const handler=(req,res)=>res.json({id:'demo'})",
+  );
+  project.write(
+    "api/main.ts",
+    "import {handler as run} from './handler';app.get('/api/subscriptions/:id',run)",
+  );
+  project.write(
+    "portal/app.ts",
+    `import {HttpClient as Client} from '@angular/common/http'
+class Billing {constructor(private http:Client){} getOne(id:string){return this.http.get('/api/subscriptions/'+id)}}
+class Catalog {constructor(private http:Client){} getOne(id:string){return this.http.get('/api/products/'+id)}}
+@Component({template:"{{ value.id }}"}) class Page {constructor(private service:Billing){} load(){this.service.getOne(id).subscribe(v=>this.value=v)}}`,
+  );
+  project.commit("typed");
+  project.write(
+    "api/handler.ts",
+    "export const handler=(req,res)=>res.json({code:'demo'})",
+  );
+  const opts = { root: project.root, base: "typed", workingTree: true };
+  const r = analyze(opts);
+  expect(r.counts.confirmed).toBe(1);
+  expect(r.findings[0].evidence[1].span.file).toBe("api/handler.ts");
+  project.write(
+    "portal/app.ts",
+    readFileSync(project.root + "/portal/app.ts", "utf8").replace(
+      "private service:Billing",
+      "private service",
+    ),
+  );
+  const uncertain = analyze(opts);
+  expect(uncertain.counts.confirmed).toBe(0);
+  expect(uncertain.findings[0].confidence).toBe("possible");
+}, 90000);
+import { readFileSync } from "node:fs";
