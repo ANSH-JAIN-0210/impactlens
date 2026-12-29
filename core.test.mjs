@@ -75,3 +75,12 @@ test("unknown shape and removed endpoint", () => {
       .confirmed,
   ).toBe(3);
 }, 60000);
+test("conditional properties are risks and homogeneous arrays stay analyzable", () => {
+  f.server(
+    "{subscriptionCode:'s',status: ok ? 'ACTIVE' : undefined,plan:'a',items:[{id:1},{id:2}]}",
+  );
+  const r = analyze({ root: f.root, base: "repair", workingTree: true });
+  expect(r.findings.map((x) => [x.field, x.kind, x.confidence])).toEqual([
+    ["status", "optional_changed", "possible"],
+  ]);
+}, 60000);

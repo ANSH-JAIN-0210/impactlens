@@ -113,6 +113,8 @@ function parse(
       .map((p) =>
         ts.createSourceFile(p, files[p], ts.ScriptTarget.Latest, true),
       );
+    if (app.id !== "server" && !sources.length)
+      diagnostics.push("Missing client source " + app.id);
     const at = (n: ts.Node) =>
       span(
         app.id,
@@ -231,8 +233,26 @@ function parse(
           if (ts.isAsExpression(n) || ts.isParenthesizedExpression(n))
             return shape(n.expression, path, depth + 1);
           if (ts.isArrayLiteralExpression(n)) {
-            if (n.elements.length !== 1) r.unknown = true;
-            else shape(n.elements[0], path, depth + 1);
+            if (!n.elements.length || n.elements.length > 100) {
+              r.unknown = true;
+              return;
+            }
+            const start = r.fields.length;
+            let signature: string | undefined;
+            for (const item of n.elements) {
+              const mark = r.fields.length;
+              shape(item, path, depth + 1);
+              const current = r.fields
+                .slice(mark)
+                .map((x) => x.path + "=" + x.kind)
+                .sort()
+                .join("|");
+              if (signature != null) {
+                if (signature !== current) r.unknown = true;
+                r.fields.length = mark;
+              } else signature = current;
+            }
+            if (r.fields.length === start) r.unknown = true;
             return;
           }
           if (!ts.isObjectLiteralExpression(n)) {
@@ -273,7 +293,12 @@ function parse(
                     : ts.isArrayLiteralExpression(v)
                       ? "array"
                       : "unknown";
-            r.fields.push({ path: key, kind, span: at(p.name) });
+            const optional =
+              ts.isConditionalExpression(v) &&
+              [v.whenTrue, v.whenFalse].some(
+                (t) => t.getText() === "undefined",
+              );
+            r.fields.push({ path: key, kind, optional, span: at(p.name) });
             if (kind === "object" || kind === "array")
               shape(v, key + ".", depth + 1);
           }
@@ -462,7 +487,11 @@ function snapshot(
       maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });
-  if (ref && !/^[\w./@~^-]+$/.test(ref)) throw new Invalid("Invalid ref");
+  if (
+    ref &&
+    (!/^[\w./@~^-]+$/.test(ref) || ref.includes("..") || ref.startsWith("-"))
+  )
+    throw new Invalid("Invalid ref");
   const revision = ref
     ? git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
         .toString()
@@ -476,7 +505,7 @@ function snapshot(
     .toString()
     .split("\0")
     .filter(Boolean);
-  const files: Record<string, string> = {},
+  const files: Record<string, string> = Object.create(null),
     skipped: string[] = [];
   let excluded = 0,
     total = 0;
@@ -587,9 +616,11 @@ function execute(o: Options, op: string) {
                 ? "unknown"
                 : !newField
                   ? "field_removed"
-                  : f.kind !== newField.kind
-                    ? "type_changed"
-                    : "";
+                  : newField.optional && !f.optional
+                    ? "optional_changed"
+                    : f.kind !== newField.kind
+                      ? "type_changed"
+                      : "";
       if (kind && op !== "graph" && op !== "consumers")
         changes.push({ method, route, field, kind });
       for (const c of now.reads.filter(
@@ -610,7 +641,9 @@ function execute(o: Options, op: string) {
           kind === "unknown" ||
           (!current && now.diagnostics.some((x) => /Dynamic|Syntax/.test(x)))
             ? "unknown"
-            : ambiguous || kind === "type_changed"
+            : ambiguous ||
+                kind === "type_changed" ||
+                kind === "optional_changed"
               ? "possible"
               : "confirmed";
         const evidence = [
@@ -691,6 +724,8 @@ function execute(o: Options, op: string) {
       }
     }
   }
+  if (op === "plan" && !changes.length)
+    throw new Invalid("Unknown route or response field");
   if (!old.routes.length || (!now.routes.length && !now.reads.length))
     diagnostics.push("No resolvable contract or consumer");
   return {
@@ -708,7 +743,11 @@ function execute(o: Options, op: string) {
     complete:
       !!old.routes.length &&
       !!(now.routes.length || now.reads.length) &&
-      !diagnostics.some((x) => /Syntax error|Invalid template/.test(x)),
+      !diagnostics.some((x) =>
+        /Syntax error|Invalid template|Missing client source|Missing template|^Skipped /.test(
+          x,
+        ),
+      ),
     counts: {
       changes: changes.length,
       confirmed: findings.filter((x) => x.confidence === "confirmed").length,

@@ -66,7 +66,7 @@ export function cache<T>(
       db.exec("DELETE FROM results; VACUUM");
       return calc();
     }
-    const k = hash("0.1.0-parser5-lexical" + key),
+    const k = hash("0.1.0-parser6-lexical" + key),
       row = db.prepare("SELECT v FROM results WHERE k=?").get(k);
     if (row)
       try {
@@ -188,6 +188,7 @@ export async function run(c: Command) {
     process.exitCode =
       e instanceof Invalid ||
       e instanceof ZodError ||
+      e instanceof SyntaxError ||
       e.code?.startsWith("commander")
         ? 2
         : 3;
