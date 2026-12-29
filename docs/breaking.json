@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "toolVersion": "0.1.0",
-  "runId": "554854a2-fc80-4259-a454-3a94cd313579",
-  "timestamp": "2026-12-28T15:18:24.081Z",
+  "runId": "7b25b558-481a-4f4f-9e6c-caeabdd163a8",
+  "timestamp": "2026-12-29T01:58:11.920Z",
   "input": {
-    "base": "d63197e785e9600e93710c018379f4d761baf693",
-    "head": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94",
+    "base": "6b9cbc2a8bf8d339e081e67acf0b52dd2f918b34",
+    "head": "bd245e8500174626bd9b495a820b08edc50f969e",
     "digests": [
       "532a3911b99f22b373a4edd607d6476a0949db2bf6ef8a5bbf8634a2a6b1b003",
       "7bc05f3f94efc5df21092892c767466ec5191e1e2235eb8222040e60effcc365"
@@ -14,11 +14,12 @@
       {
         "id": "portal",
         "root": "portal",
-        "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+        "revision": "bd245e8500174626bd9b495a820b08edc50f969e",
+        "digest": "7bc05f3f94efc5df21092892c767466ec5191e1e2235eb8222040e60effcc365"
       }
     ]
   },
-  "inputDigest": "f7ee564a60df30fe05da1a38c62bce5ece5bbf79b6689f14abf492794df2fc11",
+  "inputDigest": "d58529a8cda943c404da12c8260217c9aedba765f34af2f4a9314e49a93bb04c",
   "configurationDigest": "0652ece8b4feb9ce87a33e8a8a9810c6d3e4b928ac6b21dc5ad81dd51e9e8faa",
   "mode": "lexical",
   "complete": true,
@@ -47,13 +48,14 @@
   ],
   "findings": [
     {
-      "id": "2d9c22f4cc50497ecfa1",
       "method": "GET",
       "route": "/api/subscriptions/:id",
       "field": "subscriptionId",
-      "client": "portal",
       "kind": "field_removed",
+      "id": "2d9c22f4cc50497ecfa1",
+      "client": "portal",
       "confidence": "confirmed",
+      "reason": "Static property read",
       "evidence": [
         {
           "role": "route",
@@ -65,7 +67,7 @@
             "endLine": 1,
             "endColumn": 106
           },
-          "revision": "d63197e785e9600e93710c018379f4d761baf693"
+          "revision": "6b9cbc2a8bf8d339e081e67acf0b52dd2f918b34"
         },
         {
           "role": "field",
@@ -77,7 +79,7 @@
             "endLine": 1,
             "endColumn": 69
           },
-          "revision": "d63197e785e9600e93710c018379f4d761baf693"
+          "revision": "6b9cbc2a8bf8d339e081e67acf0b52dd2f918b34"
         },
         {
           "role": "handler",
@@ -89,7 +91,7 @@
             "endLine": 1,
             "endColumn": 110
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "http",
@@ -101,7 +103,7 @@
             "endLine": 2,
             "endColumn": 94
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "service",
@@ -113,7 +115,7 @@
             "endLine": 2,
             "endColumn": 22
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "property",
@@ -125,7 +127,7 @@
             "endLine": 3,
             "endColumn": 118
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "template",
@@ -137,11 +139,13 @@
             "endLine": 1,
             "endColumn": 37
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         }
       ],
       "alternatives": 0,
-      "reason": "Static property read",
+      "suggestedTests": [
+        "Render portal with the current GET /api/subscriptions/:id response and assert subscriptionId"
+      ],
       "replacements": [
         {
           "field": "subscriptionCode",
@@ -153,19 +157,17 @@
           "field": "status",
           "sharedTokens": []
         }
-      ],
-      "suggestedTests": [
-        "Render portal with the current GET /api/subscriptions/:id response and assert subscriptionId"
       ]
     },
     {
-      "id": "fa9ebcf56c2147e6c6d3",
       "method": "GET",
       "route": "/api/subscriptions/:id",
       "field": "isActive",
-      "client": "portal",
       "kind": "field_removed",
+      "id": "fa9ebcf56c2147e6c6d3",
+      "client": "portal",
       "confidence": "confirmed",
+      "reason": "Static property read",
       "evidence": [
         {
           "role": "route",
@@ -177,7 +179,7 @@
             "endLine": 1,
             "endColumn": 106
           },
-          "revision": "d63197e785e9600e93710c018379f4d761baf693"
+          "revision": "6b9cbc2a8bf8d339e081e67acf0b52dd2f918b34"
         },
         {
           "role": "field",
@@ -189,7 +191,7 @@
             "endLine": 1,
             "endColumn": 87
           },
-          "revision": "d63197e785e9600e93710c018379f4d761baf693"
+          "revision": "6b9cbc2a8bf8d339e081e67acf0b52dd2f918b34"
         },
         {
           "role": "handler",
@@ -201,7 +203,7 @@
             "endLine": 1,
             "endColumn": 110
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "http",
@@ -213,7 +215,7 @@
             "endLine": 2,
             "endColumn": 94
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "service",
@@ -225,7 +227,7 @@
             "endLine": 2,
             "endColumn": 22
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "property",
@@ -237,7 +239,7 @@
             "endLine": 3,
             "endColumn": 118
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         },
         {
           "role": "template",
@@ -249,15 +251,14 @@
             "endLine": 2,
             "endColumn": 43
           },
-          "revision": "4ca6e41e9de66b1ebc67cdb05e5a5d25d4e4aa94"
+          "revision": "bd245e8500174626bd9b495a820b08edc50f969e"
         }
       ],
       "alternatives": 0,
-      "reason": "Static property read",
-      "replacements": [],
       "suggestedTests": [
         "Render portal with the current GET /api/subscriptions/:id response and assert isActive"
-      ]
+      ],
+      "replacements": []
     }
   ],
   "coverage": [

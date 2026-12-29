@@ -1,0 +1,340 @@
+{
+  "schemaVersion": 1,
+  "toolVersion": "0.1.0",
+  "runId": "36aa84f1-acb4-4034-bb96-ea84a60a051f",
+  "timestamp": "2026-12-29T15:37:09.198Z",
+  "input": {
+    "base": "a10a24843e1422c2be69bac5e784ec3245cb7a14",
+    "head": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0",
+    "digests": [
+      "f87652cf631991d0253bdec3d987f4254d171a02bff98e8f2a5f5a354f1aca47",
+      "012ff422e4b7e6f53e3abb198419e1b54ca86e297e955ca9e3be753171eeb999"
+    ],
+    "clients": [
+      {
+        "id": "portal",
+        "root": "portal",
+        "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0",
+        "digest": "012ff422e4b7e6f53e3abb198419e1b54ca86e297e955ca9e3be753171eeb999"
+      }
+    ]
+  },
+  "inputDigest": "0ec1427d3dbf01b19d9eb5a6da6c10bd5c2acaffc8683700086a1d44d1f2b81d",
+  "configurationDigest": "0652ece8b4feb9ce87a33e8a8a9810c6d3e4b928ac6b21dc5ad81dd51e9e8faa",
+  "mode": "lexical",
+  "complete": true,
+  "diagnostics": [],
+  "tool": "ImpactLens",
+  "counts": {
+    "changes": 2,
+    "confirmed": 2,
+    "reads": 2,
+    "excluded": 1
+  },
+  "failOn": "confirmed",
+  "changes": [
+    {
+      "method": "GET",
+      "route": "/api/subscriptions/:id",
+      "field": "data.user.name",
+      "kind": "field_removed"
+    },
+    {
+      "method": "GET",
+      "route": "/products",
+      "field": "title",
+      "kind": "field_removed"
+    }
+  ],
+  "findings": [
+    {
+      "method": "GET",
+      "route": "/api/subscriptions/:id",
+      "field": "data.user.name",
+      "kind": "field_removed",
+      "id": "4b20b38f25c4ca22d9a4",
+      "client": "portal",
+      "confidence": "confirmed",
+      "reason": "Static property read",
+      "evidence": [
+        {
+          "role": "route",
+          "span": {
+            "root": "server",
+            "file": "api/main.ts",
+            "line": 1,
+            "column": 1,
+            "endLine": 1,
+            "endColumn": 94
+          },
+          "revision": "a10a24843e1422c2be69bac5e784ec3245cb7a14"
+        },
+        {
+          "role": "field",
+          "span": {
+            "root": "server",
+            "file": "api/main.ts",
+            "line": 1,
+            "column": 67,
+            "endLine": 1,
+            "endColumn": 71
+          },
+          "revision": "a10a24843e1422c2be69bac5e784ec3245cb7a14"
+        },
+        {
+          "role": "handler",
+          "span": {
+            "root": "server",
+            "file": "api/main.ts",
+            "line": 1,
+            "column": 1,
+            "endLine": 1,
+            "endColumn": 83
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "http",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 2,
+            "column": 17,
+            "endLine": 2,
+            "endColumn": 56
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "service",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 2,
+            "column": 1,
+            "endLine": 2,
+            "endColumn": 7
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "rxjs",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 2,
+            "column": 62,
+            "endLine": 2,
+            "endColumn": 81
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "rxjs",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 6,
+            "column": 5,
+            "endLine": 6,
+            "endColumn": 77
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "rxjs",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 6,
+            "column": 83,
+            "endLine": 6,
+            "endColumn": 129
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "property",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 6,
+            "column": 1,
+            "endLine": 6,
+            "endColumn": 4
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "template",
+          "span": {
+            "root": "portal",
+            "file": "portal/view.html",
+            "line": 1,
+            "column": 40,
+            "endLine": 1,
+            "endColumn": 44
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        }
+      ],
+      "alternatives": 0,
+      "suggestedTests": [
+        "Render portal with the current GET /api/subscriptions/:id response and assert data.user.name"
+      ],
+      "replacements": []
+    },
+    {
+      "method": "GET",
+      "route": "/products",
+      "field": "title",
+      "kind": "field_removed",
+      "id": "fe2b8d5337d8e1d9931e",
+      "client": "portal",
+      "confidence": "confirmed",
+      "reason": "Static property read",
+      "evidence": [
+        {
+          "role": "route",
+          "span": {
+            "root": "server",
+            "file": "api/products.ts",
+            "line": 1,
+            "column": 1,
+            "endLine": 1,
+            "endColumn": 60
+          },
+          "revision": "a10a24843e1422c2be69bac5e784ec3245cb7a14"
+        },
+        {
+          "role": "field",
+          "span": {
+            "root": "server",
+            "file": "api/products.ts",
+            "line": 1,
+            "column": 42,
+            "endLine": 1,
+            "endColumn": 47
+          },
+          "revision": "a10a24843e1422c2be69bac5e784ec3245cb7a14"
+        },
+        {
+          "role": "handler",
+          "span": {
+            "root": "server",
+            "file": "api/products.ts",
+            "line": 1,
+            "column": 1,
+            "endLine": 1,
+            "endColumn": 59
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "http",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 3,
+            "column": 19,
+            "endLine": 3,
+            "endColumn": 45
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "service",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 3,
+            "column": 1,
+            "endLine": 3,
+            "endColumn": 9
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "rxjs",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 6,
+            "column": 5,
+            "endLine": 6,
+            "endColumn": 77
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "rxjs",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 6,
+            "column": 83,
+            "endLine": 6,
+            "endColumn": 129
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "property",
+          "span": {
+            "root": "portal",
+            "file": "portal/app.ts",
+            "line": 6,
+            "column": 1,
+            "endLine": 6,
+            "endColumn": 4
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        },
+        {
+          "role": "template",
+          "span": {
+            "root": "portal",
+            "file": "portal/view.html",
+            "line": 1,
+            "column": 60,
+            "endLine": 1,
+            "endColumn": 65
+          },
+          "revision": "712b411c20aa8b6659fe6a85c4f6e32f425a11f0"
+        }
+      ],
+      "alternatives": 0,
+      "suggestedTests": [
+        "Render portal with the current GET /products response and assert title"
+      ],
+      "replacements": [
+        {
+          "field": "name",
+          "sharedTokens": []
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "route": "/api/subscriptions/:id",
+      "unknown": false,
+      "clients": [
+        {
+          "id": "portal",
+          "reads": 1
+        }
+      ]
+    },
+    {
+      "route": "/products",
+      "unknown": false,
+      "clients": [
+        {
+          "id": "portal",
+          "reads": 1
+        }
+      ]
+    }
+  ]
+}

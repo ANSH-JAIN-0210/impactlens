@@ -5,6 +5,8 @@ Which Angular reads still depend on a changed Express response? Follow a field f
 **Developer preview · Node 24 · pnpm 11.25.0 · Git**  
 [Interactive example](https://ansh-jain-0210.github.io/impactlens/) · [Schemas](schemas/) · [Verification and limits](IMPLEMENTATION_STATUS.md)
 
+The explorer includes breaking, repaired and RxJS examples. Select a finding for a source trace or open a local JSON report directly in your browser.
+
 ## Try it locally
 
 ```sh
