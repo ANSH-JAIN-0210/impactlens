@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - uses: ANSH-JAIN-0210/impactlens@784328d30b9931f964cef42674705252519663b1
+      - uses: ANSH-JAIN-0210/impactlens@d5409d035a9cd77f9eff71dfd3755be2df2075b3
         with:
           base: ${{ github.event.pull_request.base.sha }}
           head: ${{ github.event.pull_request.head.sha }}

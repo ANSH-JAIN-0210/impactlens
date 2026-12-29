@@ -36,7 +36,7 @@ console.log(analyze({base:'HEAD',workingTree:true}).findings)
 
 For a separate Angular repository, add a client entry such as `{"id":"ui","root":"src","revision":"<full 40-character commit SHA>"}`. Supply `--consumer-root ui=/absolute/path/to/repository` at launch or `consumerRoots: {ui: "/absolute/path/to/repository"}` in the SDK. A revision of `working-tree` explicitly selects local edits. The report records the external digest and revision. The configuration cannot grant filesystem access by itself.
 
-For MCP launch from the configured repository with `{"mcpServers":{"impactlens":{"command":"impactlens","args":["mcp"]}}}`. Only read-only calls are exposed. For CI see [the composite action](action.yml). Use a trusted pinned revision and read-only checkout with full history. Never build the analyzer from the scanned change.
+For MCP launch from the configured repository with `{"mcpServers":{"impactlens":{"command":"impactlens","args":["mcp"]}}}`. Only read-only calls are exposed. For CI see [the composite action](action.yml) and [a pinned consumer workflow](docs/consumer.yml). Use a trusted pinned revision and read-only checkout with full history. Never build the analyzer from the scanned change.
 
 ## RxJS
 
@@ -53,6 +53,8 @@ vm$ = this.service.getOne().pipe(
 In `@if (vm$ | async; as vm) { {{vm.account.name}} }`, the trace points to `data.user.name` and includes each operator's source range. See the [report schema](schemas/reportSchema.json) and [RxJS tests](rxjs.test.mjs).
 
 ## Operation and privacy
+
+See the [dependency inventory](DEPENDENCIES.md) for declared licenses.
 
 Use `--format text|json|md|html` and a new path for `--out`. Exit 0 completes, 1 trips a gate, 2 flags invalid input and 3 indicates an operational failure or incomplete run. Inspect diagnostics before relying on a clean result. Output may contain source metadata. Keep reports private by default.
 
